@@ -1,0 +1,4 @@
+cavity/
+.vscode
+Make/linux*
+lnInclude/
