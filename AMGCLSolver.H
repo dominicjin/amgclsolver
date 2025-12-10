@@ -43,6 +43,7 @@ SourceFiles
 #define AMGCL_H
 
 #include "lduMatrix.H"
+#include "fvMesh.H"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -57,19 +58,43 @@ class AMGCLSolver
 :
     public lduMatrix::solver
 {
+public:
+    struct CRS
+    {
+        std::vector<label> ptr;
+        std::vector<label> col;
+        std::vector<scalar> val;
+        std::vector<scalar> rhs;
+        std::vector<scalar> x;
+        std::vector<label> diagIdx;
+        std::vector<label> upperIdx;
+        std::vector<label> lowerIdx;
+        std::vector<std::vector<label>> interIdx;
+        label nrows;
+        CRS():ptr(0), col(0), val(0), rhs(0), x(0), diagIdx(0), upperIdx(0), lowerIdx(0), interIdx(0), nrows(0){}
+    };
+
+private:
+
     // Private Member Functions
 
         //- No copy construct
         AMGCLSolver(const AMGCLSolver&) = delete;
 
+        void buildMatrix(const fvMesh&, CRS&) const;
+
+        void updateMatrix(const fvMesh&, const solveScalarField&, CRS&) const;
+
+        void solveParallel(CRS&, const scalar&, int&, double&) const;
+
+        void solveSerial(CRS&, const scalar& , int&, double&) const;
+
         //- No copy assignment
         void operator=(const AMGCLSolver&) = delete;
 
     // Private Member
-        static std::vector<label> ptr;
-        static std::vector<label> col;
-        static bool NotBuild;
-        static label nnz;
+        static HashTable<CRS*> matrixCache_; 
+
 
 public:
 
@@ -92,7 +117,7 @@ public:
 
 
     //- Destructor
-    virtual ~AMGCLSolver() = default;
+    virtual ~AMGCLSolver();
 
 
     // Member Functions
@@ -112,15 +137,9 @@ public:
             const scalarField& source,
             const direction cmpt=0
         ) const;
-
-        void buildMatrix();
-
 };
 
-bool AMGCLSolver::NotBuild = true;
-label AMGCLSolver::nnz = 0;
-std::vector<label> AMGCLSolver::ptr;
-std::vector<label> AMGCLSolver::col;
+HashTable<AMGCLSolver::CRS*> AMGCLSolver::matrixCache_;
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
 } // End namespace Foam
