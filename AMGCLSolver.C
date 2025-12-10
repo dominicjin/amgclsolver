@@ -377,18 +377,55 @@ void Foam::AMGCLSolver::solveSerial
 {
     typedef amgcl::backend::builtin<float> SBackend;
     typedef amgcl::backend::builtin<double> PBackend;
-    typedef amgcl::make_solver<
-            amgcl::amg<PBackend, amgcl::coarsening::smoothed_aggregation, amgcl::relaxation::spai0>,
-            amgcl::solver::bicgstab<PBackend>> Solver;
+    // typedef amgcl::make_solver<
+    //         amgcl::amg<PBackend, amgcl::coarsening::smoothed_aggregation, amgcl::relaxation::spai0>,
+    //         amgcl::solver::bicgstab<PBackend>> Solver;
+    //  Solver::params prm;
+    // prm.solver.abstol = tolerance_ * normFactor;
+    // prm.solver.tol = relTol_;
+    // prm.solver.maxiter = 1000; 
+    // Solver solve(std::tie(crs.nrows, crs.ptr, crs.col, crs.val), prm);
+    // std::tie(iters, error) = solve(crs.rhs, crs.x);
 
-    Solver::params prm;
+    typedef amgcl::solver::bicgstab<PBackend> IteratorSolver;
+    typedef amgcl::amg<PBackend, amgcl::coarsening::smoothed_aggregation, amgcl::relaxation::spai0> AMG;
 
-    prm.solver.abstol = tolerance_ * normFactor;
-    prm.solver.tol = relTol_;
-    prm.solver.maxiter = 1000; 
+    label updateFreq = controlDict_.getOrDefault<label>("updateFreq", 0);
 
-    Solver solve(std::tie(crs.nrows, crs.ptr, crs.col, crs.val), prm);
-    std::tie(iters, error) = solve(crs.rhs, crs.x);
+    bool needUpdate = false;
+    if (!crs.amg || crs.reuse >= updateFreq) 
+    {
+        needUpdate = true;   
+        crs.reuse = 0;
+    }
+    else{
+        crs.reuse++;
+    }
+
+    if (needUpdate)
+    {   
+        if (lduMatrix::debug >= 1) Info << "update Amg" << endl;
+        crs.amg = std::make_shared<AMG>(std::tie(crs.nrows, crs.ptr, crs.col, crs.val));
+    }
+
+    if (!crs.solver)
+    {
+        IteratorSolver::params prm;
+        prm.tol = relTol_;
+        prm.maxiter = 1000; 
+
+        crs.solver  = std::make_shared<IteratorSolver>(crs.nrows, prm);
+    }
+
+    // IteratorSolver::params prm;
+
+    (*crs.solver).prm.abstol = tolerance_ * normFactor;
+    std::tie(iters, error) = (*crs.solver)(std::tie(crs.nrows, crs.ptr, crs.col, crs.val), *crs.amg, crs.rhs, crs.x);
+
+    // IteratorSolver solver(crs.nrows, prm);
+    // std::tie(iters, error) = solver(std::tie(crs.nrows, crs.ptr, crs.col, crs.val), crs.amg, crs.rhs, crs.x);
+
+
 }
 
 

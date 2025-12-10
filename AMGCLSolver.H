@@ -44,6 +44,7 @@ SourceFiles
 
 #include "lduMatrix.H"
 #include "fvMesh.H"
+#include "amgcl.h"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -59,6 +60,9 @@ class AMGCLSolver
     public lduMatrix::solver
 {
 public:
+    typedef amgcl::backend::builtin<float> SBackend;
+    typedef amgcl::backend::builtin<double> PBackend;
+
     struct CRS
     {
         std::vector<label> ptr;
@@ -71,7 +75,11 @@ public:
         std::vector<label> lowerIdx;
         std::vector<std::vector<label>> interIdx;
         label nrows;
-        CRS():ptr(0), col(0), val(0), rhs(0), x(0), diagIdx(0), upperIdx(0), lowerIdx(0), interIdx(0), nrows(0){}
+        label reuse;
+        std::shared_ptr<amgcl::amg<PBackend, amgcl::coarsening::smoothed_aggregation, amgcl::relaxation::spai0>> amg;
+        std::shared_ptr<amgcl::solver::bicgstab<PBackend>> solver;
+
+        CRS():ptr(0), col(0), val(0), rhs(0), x(0), diagIdx(0), upperIdx(0), lowerIdx(0), interIdx(0), nrows(0), reuse(0){}
     };
 
 private:
