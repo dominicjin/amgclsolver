@@ -340,31 +340,52 @@ void Foam::AMGCLSolver::solveParallel
     double& error
 ) const
 {
-     amgcl::mpi::communicator world(MPI_COMM_WORLD);
-        
+    amgcl::mpi::communicator world(MPI_COMM_WORLD);
+    label updateFreq = controlDict_.getOrDefault<label>("updateFreq", 1);
 
-    typedef amgcl::backend::builtin<float> SBackend;
-    typedef amgcl::backend::builtin<double> PBackend;
-    auto Acl = std::make_shared<amgcl::mpi::distributed_matrix<PBackend>>(world, std::tie(crs.nrows, crs.ptr, crs.col, crs.val));
+    auto Acl = std::make_shared<Distributed_DMatrix>(world, std::tie(crs.nrows, crs.ptr, crs.col, crs.val));
 
+    // set params
+    MPI_Solver::params prm;
+    prm.precond.coarsening.put("type", amgcl::runtime::mpi::coarsening::smoothed_aggregation);
+    prm.precond.relax.put("type", amgcl::runtime::relaxation::spai0);
+    prm.solver.put("type", amgcl::runtime::solver::bicgstab);
 
-    typedef amgcl::mpi::make_solver<
-        amgcl::mpi::amg<
-            SBackend,
-            amgcl::mpi::coarsening::smoothed_aggregation<SBackend>,
-            amgcl::mpi::relaxation::spai0<SBackend>
-            >,
-        amgcl::mpi::solver::bicgstab<PBackend>
-    > Solver;
+    prm.solver.put("abstol", tolerance_ * normFactor);
+    prm.solver.put("tol", relTol_);
+    prm.solver.put("maxiter", 1000);
 
-    Solver::params prm;
+    // bool needUpdate = false;
+    // if (!crs.mpi_solver || crs.reuse >= updateFreq) 
+    // {
+    //     needUpdate = true;   
+    //     crs.reuse = 1;
+    // }
+    // else{
+    //     crs.reuse++;
+    // }
 
-    prm.solver.maxiter = 1000;   // 最大迭代次数
-    prm.solver.abstol = tolerance_ * normFactor;
-    prm.solver.tol = relTol_;
+    // if (needUpdate)
+    // {   
+    //     if (lduMatrix::debug >= 1) Info << "update Amg" << endl;
 
-    Solver solve(world, Acl, prm);  
-    std::tie(iters, error) = solve(*Acl, crs.rhs, crs.x);
+    //     // build amg
+    //     crs.mpi_solver = std::make_shared<MPI_Solver>(world, Acl, prm);
+    // }
+    // MPI_Solver::params prm;
+    // prm.precond.coarsening.put("type", amgcl::runtime::mpi::coarsening::smoothed_aggregation);
+    // prm.precond.relax.put("type", amgcl::runtime::relaxation::spai0);
+    // prm.solver.put("type", amgcl::runtime::solver::bicgstab);
+
+    // prm.solver.put("abstol", tolerance_ * normFactor);
+    // prm.solver.put("tol", relTol_);
+    // prm.solver.put("maxiter", 1000);
+
+    // build amg
+    crs.mpi_solver = std::make_shared<MPI_Solver>(world, Acl, prm);
+
+    // solve
+    std::tie(iters, error) = (*crs.mpi_solver)(*Acl, crs.rhs, crs.x);
 }
 
 void Foam::AMGCLSolver::solveSerial
@@ -375,28 +396,15 @@ void Foam::AMGCLSolver::solveSerial
     double& error
 ) const
 {
-    typedef amgcl::backend::builtin<float> SBackend;
-    typedef amgcl::backend::builtin<double> PBackend;
-    // typedef amgcl::make_solver<
-    //         amgcl::amg<PBackend, amgcl::coarsening::smoothed_aggregation, amgcl::relaxation::spai0>,
-    //         amgcl::solver::bicgstab<PBackend>> Solver;
-    //  Solver::params prm;
-    // prm.solver.abstol = tolerance_ * normFactor;
-    // prm.solver.tol = relTol_;
-    // prm.solver.maxiter = 1000; 
-    // Solver solve(std::tie(crs.nrows, crs.ptr, crs.col, crs.val), prm);
-    // std::tie(iters, error) = solve(crs.rhs, crs.x);
+    label updateFreq = controlDict_.getOrDefault<label>("updateFreq", 1);
 
-    typedef amgcl::solver::bicgstab<PBackend> IteratorSolver;
-    typedef amgcl::amg<PBackend, amgcl::coarsening::smoothed_aggregation, amgcl::relaxation::spai0> AMG;
-
-    label updateFreq = controlDict_.getOrDefault<label>("updateFreq", 0);
+    auto Acl = std::tie(crs.nrows, crs.ptr, crs.col, crs.val);
 
     bool needUpdate = false;
-    if (!crs.amg || crs.reuse >= updateFreq) 
+    if (!crs.solver || crs.reuse >= updateFreq) 
     {
         needUpdate = true;   
-        crs.reuse = 0;
+        crs.reuse = 1;
     }
     else{
         crs.reuse++;
@@ -405,27 +413,22 @@ void Foam::AMGCLSolver::solveSerial
     if (needUpdate)
     {   
         if (lduMatrix::debug >= 1) Info << "update Amg" << endl;
-        crs.amg = std::make_shared<AMG>(std::tie(crs.nrows, crs.ptr, crs.col, crs.val));
+        // prepare params
+        Solver::params prm;
+        prm.precond.coarsening.put("type", amgcl::runtime::coarsening::smoothed_aggregation);
+        prm.precond.relax.put("type", amgcl::runtime::relaxation::spai0);
+        prm.solver.put("type", amgcl::runtime::solver::bicgstab);
+
+        prm.solver.put("abstol", tolerance_ * normFactor);
+        prm.solver.put("tol", relTol_);
+        prm.solver.put("maxiter", 1000);
+
+        // build AMG
+        crs.solver = std::make_shared<Solver>(Acl, prm);
     }
 
-    if (!crs.solver)
-    {
-        IteratorSolver::params prm;
-        prm.tol = relTol_;
-        prm.maxiter = 1000; 
-
-        crs.solver  = std::make_shared<IteratorSolver>(crs.nrows, prm);
-    }
-
-    // IteratorSolver::params prm;
-
-    (*crs.solver).prm.abstol = tolerance_ * normFactor;
-    std::tie(iters, error) = (*crs.solver)(std::tie(crs.nrows, crs.ptr, crs.col, crs.val), *crs.amg, crs.rhs, crs.x);
-
-    // IteratorSolver solver(crs.nrows, prm);
-    // std::tie(iters, error) = solver(std::tie(crs.nrows, crs.ptr, crs.col, crs.val), crs.amg, crs.rhs, crs.x);
-
-
+    // solve
+    std::tie(iters, error) = (*crs.solver)(Acl, crs.rhs, crs.x);
 }
 
 

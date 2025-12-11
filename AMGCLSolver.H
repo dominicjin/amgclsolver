@@ -60,8 +60,26 @@ class AMGCLSolver
     public lduMatrix::solver
 {
 public:
-    typedef amgcl::backend::builtin<float> SBackend;
-    typedef amgcl::backend::builtin<double> PBackend;
+    typedef amgcl::backend::builtin<float> FBackend;
+    typedef amgcl::backend::builtin<double> DBackend;
+    typedef amgcl::make_solver<
+        amgcl::amg<
+            FBackend, 
+            amgcl::runtime::coarsening::wrapper, amgcl::runtime::relaxation::wrapper
+        >,
+        amgcl::runtime::solver::wrapper<DBackend>
+    > Solver;
+
+    typedef amgcl::mpi::make_solver<
+        amgcl::mpi::amg<
+            FBackend, 
+            amgcl::runtime::mpi::coarsening::wrapper<FBackend>, amgcl::runtime::mpi::relaxation::wrapper<FBackend>
+            >, 
+        amgcl::runtime::mpi::solver::wrapper<DBackend>
+    > MPI_Solver;
+
+    typedef amgcl::mpi::distributed_matrix<DBackend> Distributed_DMatrix;
+    typedef amgcl::mpi::distributed_matrix<FBackend> Distributed_FMatrix;
 
     struct CRS
     {
@@ -76,8 +94,8 @@ public:
         std::vector<std::vector<label>> interIdx;
         label nrows;
         label reuse;
-        std::shared_ptr<amgcl::amg<PBackend, amgcl::coarsening::smoothed_aggregation, amgcl::relaxation::spai0>> amg;
-        std::shared_ptr<amgcl::solver::bicgstab<PBackend>> solver;
+        std::shared_ptr<Solver> solver;
+        std::shared_ptr<MPI_Solver> mpi_solver;
 
         CRS():ptr(0), col(0), val(0), rhs(0), x(0), diagIdx(0), upperIdx(0), lowerIdx(0), interIdx(0), nrows(0), reuse(0){}
     };
