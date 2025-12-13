@@ -349,6 +349,7 @@ void Foam::AMGCLSolver::solveParallel
     MPI_Solver::params prm;
     prm.precond.coarsening.put("type", amgcl::runtime::mpi::coarsening::smoothed_aggregation);
     prm.precond.relax.put("type", amgcl::runtime::relaxation::spai0);
+    // prm.precond.allow_rebuild = true;
     prm.solver.put("type", amgcl::runtime::solver::bicgstab);
 
     prm.solver.put("abstol", tolerance_ * normFactor);
@@ -417,14 +418,20 @@ void Foam::AMGCLSolver::solveSerial
         Solver::params prm;
         prm.precond.coarsening.put("type", amgcl::runtime::coarsening::smoothed_aggregation);
         prm.precond.relax.put("type", amgcl::runtime::relaxation::spai0);
-        prm.solver.put("type", amgcl::runtime::solver::bicgstab);
+        prm.precond.allow_rebuild = true;
 
+        prm.solver.put("type", amgcl::runtime::solver::bicgstab);
         prm.solver.put("abstol", tolerance_ * normFactor);
         prm.solver.put("tol", relTol_);
         prm.solver.put("maxiter", 1000);
 
         // build AMG
         crs.solver = std::make_shared<Solver>(Acl, prm);
+    }
+    else{
+        if(lduMatrix::debug >= 1) Info << "You are reusing amg!" << endl;
+
+        (*crs.solver).precond().rebuild(Acl);
     }
 
     // solve
