@@ -345,45 +345,38 @@ void Foam::AMGCLSolver::solveParallel
 
     auto Acl = std::make_shared<Distributed_DMatrix>(world, std::tie(crs.nrows, crs.ptr, crs.col, crs.val));
 
-    // set params
-    MPI_Solver::params prm;
-    prm.precond.coarsening.put("type", amgcl::runtime::mpi::coarsening::smoothed_aggregation);
-    prm.precond.relax.put("type", amgcl::runtime::relaxation::spai0);
-    // prm.precond.allow_rebuild = true;
-    prm.solver.put("type", amgcl::runtime::solver::bicgstab);
+    bool needUpdate = false;
+    if (!crs.mpi_solver || crs.reuse >= updateFreq) 
+    {
+        needUpdate = true;   
+        crs.reuse = 1;
+    }
+    else{
+        crs.reuse++;
+    }
 
-    prm.solver.put("abstol", tolerance_ * normFactor);
-    prm.solver.put("tol", relTol_);
-    prm.solver.put("maxiter", 1000);
+    if (needUpdate)
+    {   
+        if (lduMatrix::debug >= 1) Info << "update Amg" << endl;
 
-    // bool needUpdate = false;
-    // if (!crs.mpi_solver || crs.reuse >= updateFreq) 
-    // {
-    //     needUpdate = true;   
-    //     crs.reuse = 1;
-    // }
-    // else{
-    //     crs.reuse++;
-    // }
+        MPI_Solver::params prm;
+        prm.precond.coarsening.put("type", amgcl::runtime::mpi::coarsening::smoothed_aggregation);
+        prm.precond.relax.put("type", amgcl::runtime::relaxation::spai0);
+        prm.precond.allow_rebuild = true;
+        prm.solver.put("type", amgcl::runtime::solver::bicgstab);
 
-    // if (needUpdate)
-    // {   
-    //     if (lduMatrix::debug >= 1) Info << "update Amg" << endl;
+        prm.solver.put("abstol", tolerance_ * normFactor);
+        prm.solver.put("tol", relTol_);
+        prm.solver.put("maxiter", 1000);
 
-    //     // build amg
-    //     crs.mpi_solver = std::make_shared<MPI_Solver>(world, Acl, prm);
-    // }
-    // MPI_Solver::params prm;
-    // prm.precond.coarsening.put("type", amgcl::runtime::mpi::coarsening::smoothed_aggregation);
-    // prm.precond.relax.put("type", amgcl::runtime::relaxation::spai0);
-    // prm.solver.put("type", amgcl::runtime::solver::bicgstab);
+        // build amg
+        crs.mpi_solver = std::make_shared<MPI_Solver>(world, Acl, prm);
+    }
+    else{
+        if(lduMatrix::debug >= 1) Info << "You are reusing amg!" << endl;
 
-    // prm.solver.put("abstol", tolerance_ * normFactor);
-    // prm.solver.put("tol", relTol_);
-    // prm.solver.put("maxiter", 1000);
-
-    // build amg
-    crs.mpi_solver = std::make_shared<MPI_Solver>(world, Acl, prm);
+        (*crs.mpi_solver).precond().rebuild(*Acl);
+    }
 
     // solve
     std::tie(iters, error) = (*crs.mpi_solver)(*Acl, crs.rhs, crs.x);
