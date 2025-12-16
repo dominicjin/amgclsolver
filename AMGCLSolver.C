@@ -375,11 +375,12 @@ void Foam::AMGCLSolver::solveParallel
     else{
         if(lduMatrix::debug >= 1) Info << "You are reusing amg!" << endl;
 
-        (*crs.mpi_solver).precond().rebuild(std::make_shared<Distributed_FMatrix>(*Acl));
+        // (*crs.mpi_solver).precond().rebuild(std::make_shared<Distributed_FMatrix>(*Acl));
+        (*crs.mpi_solver).precond().rebuild(Acl);
     }
 
     // solve
-    std::tie(iters, error) = (*crs.mpi_solver)(crs.rhs, crs.x);
+    std::tie(iters, error) = (*crs.mpi_solver)(*Acl, crs.rhs, crs.x);
 }
 
 void Foam::AMGCLSolver::solveSerial
