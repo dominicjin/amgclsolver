@@ -4,14 +4,15 @@ EXE_INC = \
     -I$(LIB_SRC)/surfMesh/lnInclude \
     -I$(LIB_SRC)/meshTools/lnInclude \
     -I$(LIB_SRC)/Pstream/mpi/lnInclude \
-    -I/home/dominicjin/utility/openmpi/include \ 
-    -I$(AMGCL_ROOT) 
+    -I$(AMGCL_ROOT) \
+    -I${MPI_ROOT}/include
 
 LIB_LIBS = \
     -lfiniteVolume \
     -lfileFormats \
     -lsurfMesh \
     -lmeshTools \
-    -L-I/home/dominicjin/utility/openmpi/lib \
+    -L${MPI_ROOT}/lib \
+    -lmpi_cxx \
     -lmpi
     
