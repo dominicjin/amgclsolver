@@ -72,8 +72,8 @@ public:
 
     typedef amgcl::mpi::make_solver<
         amgcl::mpi::amg<
-            FBackend, 
-            amgcl::runtime::mpi::coarsening::wrapper<FBackend>, amgcl::runtime::mpi::relaxation::wrapper<FBackend>
+            DBackend, 
+            amgcl::runtime::mpi::coarsening::wrapper<DBackend>, amgcl::runtime::mpi::relaxation::wrapper<DBackend>
             >, 
         amgcl::runtime::mpi::solver::wrapper<DBackend>
     > MPI_Solver;
@@ -95,9 +95,11 @@ public:
         label nrows;
         label reuse;
         std::shared_ptr<Solver> solver;
+        Solver::params prm;
         std::shared_ptr<MPI_Solver> mpi_solver;
+        MPI_Solver::params mpi_prm;
 
-        CRS():ptr(0), col(0), val(0), rhs(0), x(0), diagIdx(0), upperIdx(0), lowerIdx(0), interIdx(0), nrows(0), reuse(0){}
+        CRS():ptr(0), col(0), val(0), rhs(0), x(0), diagIdx(0), upperIdx(0), lowerIdx(0), interIdx(0), nrows(0), reuse(1), prm(), mpi_prm(){}
     };
 
 private:
@@ -111,9 +113,19 @@ private:
 
         void updateMatrix(const fvMesh&, const solveScalarField&, CRS&) const;
 
-        void solveParallel(CRS&, const scalar&, int&, double&) const;
+        void solveParallel(CRS&, int&, double&) const;
 
-        void solveSerial(CRS&, const scalar& , int&, double&) const;
+        void solveSerial(CRS&, int&, double&) const;
+
+        void setAmgclParams(CRS&) const;
+
+        void updateAmgclParams(CRS&, const scalar&) const;
+
+        void setMPIAmgclParams(CRS&) const;
+
+        void updateMPIAmgclParams(CRS&, const scalar&) const;
+
+        bool needUpdateMatrixCoeffs(CRS&) const;
 
         //- No copy assignment
         void operator=(const AMGCLSolver&) = delete;
