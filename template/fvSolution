@@ -1,0 +1,134 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v1912                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      fvSolution;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+solvers
+{
+    p
+    {
+        solver          AMGCLSolver;
+        coarsening      smoothed_aggregation;
+        relaxation      ilu0;
+        amgclSolver     gmres;
+
+        tolerance       1e-08;
+        relTol          0.0;
+        coarse_enough   3000;
+        allowRebuild    true;
+        updateFreq      5;
+        maxIter         100;
+    }
+
+    pFinal
+    {
+        $p;
+    }
+
+    U
+    {
+        solver          AMGCLSolver;
+        coarsening      smoothed_aggregation;
+        relaxation      spai0;
+        amgclSolver     cg;
+        tolerance       1e-08;
+        relTol          0.0;
+
+        coarse_enough   500;
+        allowRebuild    true;
+        updateFreq      5;
+        maxIter         100;
+    }
+}
+
+PISO
+{
+    nCorrectors     2;
+    nNonOrthogonalCorrectors 0;
+    pRefCell        0;
+    pRefValue       0;
+}
+
+/**
+p
+    {
+        // 求解器类型，固定为AMGCLSolver
+        solver          AMGCLSolver;
+        
+        // 粗化方法，用于构造多级网格
+        // 可选值: 
+        //   - "aggregation": 简单聚合 并行可选
+        //   - "smoothed_aggregation": 平滑聚合（默认，推荐）并行可选
+        //   - "smoothed_aggr_emin": 能量最小化平滑聚合 仅串行
+        //   - "ruben_stuben": 仅串行
+        coarsening      smoothed_aggregation;
+        
+        // 松弛/平滑方法，用于各级网格的平滑迭代
+        // 可选值:
+        //   - "ilu0": 不完全LU分解(0填充)，适合对称/非对称矩阵
+        //   - "spai0": 稀疏近似逆(0阶)，内存开销小
+        //   - "spai1":
+        //   - "chebyshev": 切比雪夫多项式平滑，需设置特征值估计
+        //   - "gauss_seidel": 高斯-赛德尔，仅顺序求解
+        relaxation      ilu0;
+        
+        // 主求解器（外层迭代）类型
+        // 可选值:
+        //   - "gmres": 广义最小残差法，适合非对称矩阵
+        //   - "lgmres": 重启GMRES，内存可控
+        //   - "bicgstab": 双共轭梯度稳定法，通用性好
+        //   - "cg": 共轭梯度法，仅对称正定矩阵
+        amgclSolver     gmres;
+        
+        // 绝对收敛容差：残差范数必须小于此值, 该残差为归一化绝对残差
+        // 范围: 1e-12 ~ 1e-4
+        tolerance       1e-08;
+        
+        // 相对收敛容差：残差范数相对于初始残差的比例
+        // 0.0表示仅使用绝对容差
+        // 范围: 0.0 ~ 1.0
+        relTol          0.0;
+        
+        // 粗网格停止阈值：当未知数数量小于此值时停止粗化
+        // 值越大 -> 粗网格更少 -> 内存更小但收敛可能变慢
+        // 值越小 -> 粗网格更多 -> 内存更大但收敛更快
+        // 推荐范围: 500 ~ 5000
+        coarse_enough   3000;
+        
+        // 允许在每次求解时重建预条件子
+        // 当矩阵结构变化时设置为true
+        // 固定矩阵结构时可设置为false以提高性能
+        // 可选值: true / false
+        // serial: MIX PRECISION / parallel: BOTH DOUBLE
+        allowRebuild    true;  
+        
+        // 预条件子更新频率：每隔多少次线性求解更新一次AMG
+        // 1: 每次重新构建（最准确但最慢）
+        // n: 每n次重用预条件子（较快）
+        // 0或负数: 从不更新（最快但不准确）
+        // allowRebuild 需要设置为正
+        updateFreq      5;
+        
+        // 最大迭代次数：防止无限迭代
+        // 达到此值仍未收敛则停止并输出警告
+        // 推荐范围: 50 ~ 5000
+        maxIter         100;
+        
+    }
+**/
+
+
+
+// ************************************************************************* //
