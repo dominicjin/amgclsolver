@@ -31,8 +31,8 @@ License
 #include "fvMesh.H"
 #include "globalIndex.H"
 #include "emptyPolyPatch.H"
-#include "scalar.H"
 #include "amgcl.h"
+
 
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
 
@@ -116,20 +116,25 @@ Foam::solverPerformance Foam::AMGCLSolver::scalarSolve
         Info << "norm2_normFactor = " << normFactor << endl;
     }
 
+    // get fvMesh entry
     const fvMesh& mesh = dynamicCast<const fvMesh>(matrix_.mesh().thisDb());
+
 
     // build matrix if matrix does not exist
     if (!matrixCache_.found(fieldName_))
     {
         matrixCache_.insert(fieldName_, new CRS());
         buildMatrix(mesh, *matrixCache_[fieldName_]);
-        setAmgclParams(*matrixCache_[fieldName_]);
+
+        if (Pstream::parRun())  setMPIAmgclParams(*matrixCache_[fieldName_]);
+        else setAmgclParams(*matrixCache_[fieldName_]);
     }
 
     // update matrix
     CRS& crs = *matrixCache_[fieldName_];
     updateMatrix(mesh, source, crs);
 
+    // copy x
     forAll(psi, cellI) crs.x[cellI] = psi[cellI];
     int    iters;
     double error;
@@ -146,16 +151,12 @@ Foam::solverPerformance Foam::AMGCLSolver::scalarSolve
         solveSerial(crs, iters, error);
     }
 
+    // copy psi
     forAll(psi, cellI) psi[cellI] = crs.x[cellI];
 
     // post process
     matrix_.Amul(Apsi, psi, interfaceBouCoeffs_, interfaces_, cmpt);
     res = source - Apsi;
-
-    // of norm
-    // solveScalar finalResidual = gSumMag(res, matrix_.mesh().comm()) / normFactor;
-
-    // norm2
     solveScalar finalResidual = Foam::sqrt(gSumSqr(res, matrix_.mesh().comm()))  / normFactor;
 
     if (lduMatrix::debug >= 2)
@@ -350,12 +351,16 @@ void Foam::AMGCLSolver::solveParallel
     // build or update AMG
     if (needUpdateMatrixCoeffs(crs))
     {   
-        if (lduMatrix::debug >= 1) Info << "building Amg" << endl;
+        if (lduMatrix::debug >= 2) Info << "building Amg" << endl;
 
         crs.mpi_solver = std::make_shared<MPI_Solver>(world, Acl, crs.mpi_prm);
+
+        if (lduMatrix::debug >= 2){
+            if (Pstream::myProcNo() == 0) std::cout << *crs.mpi_solver << std::endl; 
+        }
     }
     else{
-        if(lduMatrix::debug >= 1) Info << "updating amg" << endl;
+        if(lduMatrix::debug >= 2) Info << "updating amg" << endl;
 
         // currently DBackend both for precond and solver
         (*crs.mpi_solver).precond().rebuild(Acl);
@@ -376,14 +381,14 @@ void Foam::AMGCLSolver::solveSerial
 
     if (needUpdateMatrixCoeffs(crs))
     {   
-        if (lduMatrix::debug >= 1) Info << "update Amg" << endl;
+        if (lduMatrix::debug >= 2) Info << "updating Amg" << endl;
  
         // build AMG
         crs.solver = std::make_shared<Solver>(Acl, crs.prm);
         std::cout << *crs.solver << std::endl; 
     }
     else{
-        if(lduMatrix::debug >= 1) Info << "You are reusing amg!" << endl;
+        if(lduMatrix::debug >= 2) Info << "reusing amg" << endl;
 
         (*crs.solver).precond().rebuild(Acl);
     }
@@ -400,8 +405,8 @@ void Foam::AMGCLSolver::setAmgclParams(
 
     // 从controlDict读取参数，使用默认值
     prm.precond.coarse_enough = controlDict_.getOrDefault<unsigned>("coarse_enough", 500);
-    prm.precond.allow_rebuild = controlDict_.getOrDefault<bool>("allowrebuild", true);
-    
+    prm.precond.allow_rebuild = controlDict_.getOrDefault<bool>("allowRebuild", true);
+
     // 粗化方法
     word coarseningType = controlDict_.getOrDefault<word>("coarsening", "smoothed_aggregation");
     if (coarseningType == "aggregation")
@@ -528,7 +533,7 @@ void Foam::AMGCLSolver::setMPIAmgclParams(
 
     // 从controlDict读取参数，使用默认值
     prm.precond.coarse_enough = controlDict_.getOrDefault<unsigned>("coarse_enough", 500);
-    prm.precond.allow_rebuild = controlDict_.getOrDefault<bool>("allowrebuild", true);
+    prm.precond.allow_rebuild = controlDict_.getOrDefault<bool>("allowRebuild", true);
     
     // 粗化方法
     word coarseningType = controlDict_.getOrDefault<word>("coarsening", "smoothed_aggregation");
@@ -646,7 +651,7 @@ bool Foam::AMGCLSolver::needUpdateMatrixCoeffs(
 {
     label updateFreq = controlDict_.getOrDefault<label>("updateFreq", 1);
 
-    if (!crs.solver || crs.reuse >= updateFreq){
+    if ((!crs.solver && !crs.mpi_solver)|| crs.reuse >= updateFreq){
         crs.reuse = 1;
         return true;
     }
