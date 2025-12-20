@@ -21,14 +21,14 @@ solvers
     {
         solver          AMGCLSolver;
         coarsening      smoothed_aggregation;
-        relaxation      ilu0;
-        amgclSolver     gmres;
+        relaxation      spai0;
+        amgclSolver     cg;
 
         tolerance       1e-08;
         relTol          0.0;
         coarse_enough   3000;
         allowRebuild    true;
-        updateFreq      5;
+        updateFreq      1;
         maxIter         100;
     }
 
@@ -46,9 +46,9 @@ solvers
         tolerance       1e-08;
         relTol          0.0;
 
-        coarse_enough   500;
+        coarse_enough   3000;
         allowRebuild    true;
-        updateFreq      5;
+        updateFreq      1;
         maxIter         100;
     }
 }
@@ -90,7 +90,7 @@ p
         //   - "lgmres": 重启GMRES，内存可控
         //   - "bicgstab": 双共轭梯度稳定法，通用性好
         //   - "cg": 共轭梯度法，仅对称正定矩阵
-        amgclSolver     gmres;
+        amgclSolver     cg;
         
         // 绝对收敛容差：残差范数必须小于此值, 该残差为归一化绝对残差
         // 范围: 1e-12 ~ 1e-4
@@ -102,24 +102,18 @@ p
         relTol          0.0;
         
         // 粗网格停止阈值：当未知数数量小于此值时停止粗化
-        // 值越大 -> 粗网格更少 -> 内存更小但收敛可能变慢
-        // 值越小 -> 粗网格更多 -> 内存更大但收敛更快
         // 推荐范围: 500 ~ 5000
         coarse_enough   3000;
         
         // 允许在每次求解时重建预条件子
-        // 当矩阵结构变化时设置为true
-        // 固定矩阵结构时可设置为false以提高性能
         // 可选值: true / false
-        // serial: MIX PRECISION / parallel: BOTH DOUBLE
         allowRebuild    true;  
         
         // 预条件子更新频率：每隔多少次线性求解更新一次AMG
         // 1: 每次重新构建（最准确但最慢）
         // n: 每n次重用预条件子（较快）
-        // 0或负数: 从不更新（最快但不准确）
-        // allowRebuild 需要设置为正
-        updateFreq      5;
+        // allowRebuild 需要设置为true才能生效
+        updateFreq      1;
         
         // 最大迭代次数：防止无限迭代
         // 达到此值仍未收敛则停止并输出警告
